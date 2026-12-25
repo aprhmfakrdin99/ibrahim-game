@@ -151,3 +151,198 @@
         <div class="avatar-wrap">
           <img id="teacherImg" alt="الأستاذ إبراهيم" />
         </div>
+        <div>
+          <div style="font-weight:700;color:#ffe58f;">الأستاذ إبراهيم</div>
+          <div id="teacherLine" style="font-size:.95rem;opacity:.95;">أهلاً بالطلاب! استعدوا للإجابة.</div>
+        </div>
+      </div>
+
+      <div class="question" id="questionText"></div>
+      <div class="options" id="optionsBox"></div>
+      <div class="msg" id="feedback"></div>
+
+      <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn-accent" id="nextBtn" type="button" style="display:none;">السؤال التالي</button>
+        <button class="btn-light" id="restartBtn" type="button">إعادة البدء</button>
+      </div>
+    </section>
+
+    <section class="students">
+      <div class="student" id="s1"><span>🧑‍🎓</span>سارة</div>
+      <div class="student" id="s2"><span>👨‍🎓</span>أحمد</div>
+      <div class="student" id="s3"><span>👩‍🎓</span>ليلى</div>
+      <div class="student" id="s4"><span>🧑‍🎓</span>عمر</div>
+    </section>
+  </div>
+
+  <script>
+    const PHOTO_KEY = "ibrahim_teacher_photo_v1";
+    const DEFAULT_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
+      '<rect width="120" height="120" fill="#2d6a4f"/>' +
+      '<circle cx="60" cy="48" r="24" fill="#8d5524"/>' +
+      '<path d="M36 44c0-18 48-18 48 0-6-7-42-7-48 0z" fill="#1b1b1b"/>' +
+      '<circle cx="51" cy="49" r="3" fill="#fff"/>' +
+      '<circle cx="69" cy="49" r="3" fill="#fff"/>' +
+      '<path d="M44 62c6 10 26 10 32 0" fill="none" stroke="#1b1b1b" stroke-width="4" stroke-linecap="round"/>' +
+      '<path d="M24 118c4-24 22-36 36-36s32 12 36 36z" fill="#1f2428"/>' +
+      '<polygon points="52,82 68,82 60,104" fill="#ffffff"/>' +
+      '</svg>'
+    );
+
+    const questions = [
+      { q: "كم يساوي ناتج 12 × 3؟", opts: ["24", "36", "48", "30"], ans: 1 },
+      { q: "ما هو الكوكب الأقرب إلى الشمس؟", opts: ["المريخ", "الزهرة", "عطارد", "زحل"], ans: 2 },
+      { q: "ما عاصمة المملكة العربية السعودية؟", opts: ["جدة", "الرياض", "الدمام", "مكة"], ans: 1 },
+      { q: "لغز: شيء له أوراق لكنه ليس شجرة، فما هو؟", opts: ["الكتاب", "الباب", "الدفتر على الطاولة", "المرآة"], ans: 0 }
+    ];
+
+    let idx = 0, score = 0, timeLeft = 20, timerId = null, locked = false;
+
+    const teacherImg = document.getElementById("teacherImg");
+    const photoInput = document.getElementById("photoInput");
+    const resetPhotoBtn = document.getElementById("resetPhotoBtn");
+    const scoreEl = document.getElementById("score");
+    const timerEl = document.getElementById("timer");
+    const qIndexEl = document.getElementById("qIndex");
+    const qTotalEl = document.getElementById("qTotal");
+    const questionText = document.getElementById("questionText");
+    const optionsBox = document.getElementById("optionsBox");
+    const feedback = document.getElementById("feedback");
+    const teacherLine = document.getElementById("teacherLine");
+    const nextBtn = document.getElementById("nextBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    qTotalEl.textContent = questions.length;
+
+    function loadPhoto() {
+      const saved = localStorage.getItem(PHOTO_KEY);
+      teacherImg.src = saved || DEFAULT_SVG;
+    }
+
+    photoInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const size = 240;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+          try { localStorage.setItem(PHOTO_KEY, dataUrl); } catch (_) {}
+          teacherImg.src = dataUrl;
+          teacherLine.textContent = "تم تحديث صورتي بنجاح!";
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    resetPhotoBtn.addEventListener("click", () => {
+      localStorage.removeItem(PHOTO_KEY);
+      loadPhoto();
+      teacherLine.textContent = "تمت العودة للرسمة الافتراضية.";
+    });
+
+    function cheerStudents(yes) {
+      document.querySelectorAll(".student").forEach((el) => {
+        el.classList.toggle("cheer", yes);
+      });
+      if (yes) setTimeout(() => cheerStudents(false), 900);
+    }
+
+    function startTimer() {
+      clearInterval(timerId);
+      timeLeft = 20;
+      timerEl.textContent = timeLeft;
+      timerId = setInterval(() => {
+        timeLeft -= 1;
+        timerEl.textContent = timeLeft;
+        if (timeLeft <= 0) {
+          clearInterval(timerId);
+          locked = true;
+          const item = questions[idx];
+          const buttons = Array.from(optionsBox.children);
+          buttons[item.ans].classList.add("correct");
+          feedback.textContent = "انتهى الوقت! الإجابة الصحيحة مظللة بالأخضر.";
+          teacherLine.textContent = "لا بأس، نركّز في السؤال القادم.";
+          nextBtn.style.display = "inline-block";
+        }
+      }, 1000);
+    }
+
+    function renderQuestion() {
+      locked = false;
+      feedback.textContent = "";
+      nextBtn.style.display = "none";
+      const item = questions[idx];
+      qIndexEl.textContent = idx + 1;
+      questionText.textContent = item.q;
+      teacherLine.textContent = "من يعرف الإجابة الصحيحة؟";
+      optionsBox.innerHTML = "";
+
+      item.opts.forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "opt";
+        btn.textContent = opt;
+        btn.addEventListener("click", () => selectAnswer(i, btn));
+        optionsBox.appendChild(btn);
+      });
+      startTimer();
+    }
+
+    function selectAnswer(choice, btn) {
+      if (locked) return;
+      locked = true;
+      clearInterval(timerId);
+      const item = questions[idx];
+      const buttons = Array.from(optionsBox.children);
+
+      if (choice === item.ans) {
+        btn.classList.add("correct");
+        score += 10 + timeLeft;
+        scoreEl.textContent = score;
+        feedback.textContent = "أحسنت! إجابة صحيحة.";
+        teacherLine.textContent = "ممتاز يا بطل! صفّقوا له.";
+        cheerStudents(true);
+      } else {
+        btn.classList.add("wrong");
+        buttons[item.ans].classList.add("correct");
+        feedback.textContent = "إجابة غير صحيحة.";
+        teacherLine.textContent = "قريب جداً، راجع الإجابة الصحيحة.";
+      }
+
+      nextBtn.style.display = idx < questions.length - 1 ? "inline-block" : "none";
+      if (idx === questions.length - 1) {
+        feedback.textContent += " — انتهت الحصة! مجموع نقاطك: " + score;
+      }
+    }
+
+    nextBtn.addEventListener("click", () => {
+      if (idx < questions.length - 1) {
+        idx += 1;
+        renderQuestion();
+      }
+    });
+
+    restartBtn.addEventListener("click", () => {
+      idx = 0;
+      score = 0;
+      scoreEl.textContent = 0;
+      renderQuestion();
+    });
+
+    loadPhoto();
+    renderQuestion();
+  </script>
+</body>
+</html>
